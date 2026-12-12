@@ -1,6 +1,6 @@
 {
   "name": "mcp-ask-agent",
-  "version": "2.0.0",
+  "version": "2.0.2",
   "description": "Ask questions and resume local Claude Code or Antigravity conversations from an MCP client.",
   "license": "MIT",
   "repository": {
@@ -11,7 +11,9 @@
   "bugs": {
     "url": "https://github.com/kucharskill/mcp-ask-agent/issues"
   },
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.18"
