@@ -1,0 +1,49 @@
+{
+  "name": "mcp-ask-agent",
+  "version": "2.0.0",
+  "description": "Ask questions and resume local Claude Code conversations from an MCP client.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/kucharskill/mcp-ask-agent.git"
+  },
+  "homepage": "https://github.com/kucharskill/mcp-ask-agent#readme",
+  "bugs": {
+    "url": "https://github.com/kucharskill/mcp-ask-agent/issues"
+  },
+  "publishConfig": { "access": "public" },
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "mcp-ask-agent": "dist/ask/index.js"
+  },
+  "files": [
+    "dist/ask/adapter.js",
+    "dist/ask/claude.js",
+    "dist/ask/cli.js",
+    "dist/ask/index.js",
+    "dist/ask/server.js",
+    "dist/ask/*.d.ts",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "prepack": "npm run build",
+    "pack:local": "npm run build && npm pack --ignore-scripts --pack-destination dist",
+    "test": "npm run pack:local && node scripts/check-archive.mjs && node --test test/contract.test.mjs",
+    "test:live": "npm run pack:local && node --test test/live.mjs",
+    "test:login": "npm run pack:local && node --test test/login.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/claude-agent-sdk": "0.3.261",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
+  }
+}

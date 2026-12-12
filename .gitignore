@@ -1,0 +1,23 @@
+# Node modules
+node_modules/
+
+# macOS specific
+.DS_Store
+
+# Build output
+dist/
+.tmp/
+
+# Package artifacts
+*.tgz
+package/
+temp-inspect/
+comparison-repo/
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Coverage reports
+coverage/
