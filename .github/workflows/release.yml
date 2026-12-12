@@ -1,0 +1,30 @@
+name: Publish npm releases
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: npm-release
+  queue: max
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && github.repository == 'kucharskill/mcp-ask-agent'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Publish pending commits in order
+        run: node scripts/release.mjs
+        env:
+          GH_TOKEN: ${{ github.token }}
