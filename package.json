@@ -1,7 +1,7 @@
 {
   "name": "mcp-ask-agent",
   "version": "2.0.0",
-  "description": "Ask questions and resume local Claude Code conversations from an MCP client.",
+  "description": "Ask questions and resume local Claude Code or Antigravity conversations from an MCP client.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -21,6 +21,7 @@
   },
   "files": [
     "dist/ask/adapter.js",
+    "dist/ask/antigravity.js",
     "dist/ask/claude.js",
     "dist/ask/cli.js",
     "dist/ask/index.js",
@@ -33,7 +34,7 @@
     "build": "tsc -p tsconfig.json",
     "prepack": "npm run build",
     "pack:local": "npm run build && npm pack --ignore-scripts --pack-destination dist",
-    "test": "npm run pack:local && node scripts/check-archive.mjs && node --test test/contract.test.mjs test/versions.test.mjs",
+    "test": "npm run pack:local && node scripts/check-archive.mjs && node --test test/contract.test.mjs test/permissions.test.mjs test/versions.test.mjs",
     "test:live": "npm run pack:local && node --test test/live.mjs",
     "test:login": "npm run pack:local && node --test test/login.mjs"
   },

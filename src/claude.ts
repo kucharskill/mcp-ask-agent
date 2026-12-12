@@ -2,8 +2,16 @@ import { stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import * as sdk from '@anthropic-ai/claude-agent-sdk';
 import type { Options, SDKResultMessage } from '@anthropic-ai/claude-agent-sdk';
-import type { AgentAdapter, Answer, Prompt, Session } from './adapter.js';
+import { modeError, type AgentAdapter, type Answer, type PermissionMode, type Prompt, type Session } from './adapter.js';
 import { ClaudeCli } from './cli.js';
+
+export function claudePermissions(mode: PermissionMode = 'plan'): Options {
+  return {
+    permissionMode: mode,
+    tools: mode === 'plan' ? [] : { type: 'preset', preset: 'claude_code' },
+    ...(mode === 'bypassPermissions' && { allowDangerouslySkipPermissions: true }),
+  };
+}
 
 function replyModel(message: unknown): string | undefined {
   if (!message || typeof message !== 'object' || !('model' in message)) return;
@@ -26,7 +34,7 @@ export class ClaudeAdapter implements AgentAdapter {
     }));
   }
 
-  private async options({ sessionId, workFolder, model }: Prompt): Promise<Options> {
+  private async options({ sessionId, workFolder, model, permissionMode }: Prompt): Promise<Options> {
     if (model?.startsWith('-')) throw new Error('Invalid model.');
     if (sessionId) {
       if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(sessionId)) {
@@ -54,8 +62,8 @@ export class ClaudeAdapter implements AgentAdapter {
       ...(sessionId && { resume: sessionId }),
       ...(model && { model }),
       persistSession: true,
-      // Question answering only. Keep tool execution and project hooks out of prompts.
-      permissionMode: 'plan', tools: [], skills: [], settingSources: [],
+      ...claudePermissions(permissionMode),
+      skills: [], settingSources: [],
       settings: { disableAllHooks: true, autoMemoryEnabled: false },
       strictMcpConfig: true, mcpServers: {},
       extraArgs: { 'disable-slash-commands': null },
@@ -71,22 +79,45 @@ export class ClaudeAdapter implements AgentAdapter {
     let model: string | undefined;
     let result: SDKResultMessage | undefined;
     let failure: string | undefined;
+    const mode = input.permissionMode ?? 'plan';
+    const gate = Promise.withResolvers<boolean>();
+    async function* messages(): AsyncGenerator<sdk.SDKUserMessage> {
+      if (await gate.promise) {
+        yield { type: 'user', message: { role: 'user', content: input.message }, parent_tool_use_id: null };
+      }
+    }
+    let events: sdk.Query | undefined;
+    let confirmed = false;
+    const unsupported = modeError('Claude Code', mode);
     try {
-      const events = sdk.query({ prompt: input.message, options: { ...options, abortController } });
+      events = sdk.query({ prompt: messages(), options: { ...options, abortController } });
+      await events.initializationResult();
+      // Check the requested mode on the new process before sending even a resumed turn.
+      await events.setPermissionMode(mode).catch(() => { throw unsupported; });
+      signal.throwIfAborted();
+      gate.resolve(true);
       for await (const event of events) {
+        if (event.type === 'system' && (event.subtype === 'init' || event.subtype === 'status')) {
+          if (event.permissionMode !== undefined && event.permissionMode !== mode) throw unsupported;
+          if (event.subtype === 'init') confirmed = event.permissionMode === mode;
+        }
         if (event.type === 'assistant' && !event.parent_tool_use_id) {
           failure = event.error;
           model = event.error ? undefined : replyModel(event.message);
         }
         if (event.type === 'result') result = event;
       }
-    } catch {
+    } catch (error) {
       signal.throwIfAborted();
-      if (!result) throw new Error('Agent request failed. Check status and the selected model.');
+      if (error === unsupported || /permission.?mode|auto mode|bypassPermissions/i.test(String(error))) throw unsupported;
+      if (!result) throw new Error(`Claude Code request failed. Check status, model and permissionMode "${mode}".`);
     } finally {
+      gate.resolve(false);
+      events?.close();
       signal.removeEventListener('abort', cancel);
     }
     signal.throwIfAborted();
+    if (!confirmed) throw unsupported;
     if (!result || result.subtype !== 'success' || result.is_error || failure) {
       const reason = failure ?? (result?.subtype === 'success' ? 'provider error' : result?.subtype);
       throw new Error('Agent request failed: ' + (reason ?? 'missing result'));

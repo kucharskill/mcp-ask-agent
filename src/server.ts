@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import { isAbsolute } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { AgentAdapter } from './adapter.js';
+import { permissionModes, type AgentAdapter } from './adapter.js';
 
 const { name, version } = createRequire(import.meta.url)('../../package.json');
 const key = z.string().min(1).refine(value => value.trim() === value && !value.includes('\0'));
@@ -38,7 +38,7 @@ export function createServer(adapters: ReadonlyMap<string, AgentAdapter>) {
   };
   const server = new McpServer(
     { name, version },
-    { instructions: 'Omit sessionId for a new conversation. Reuse only a native sessionId returned by prompt or sessions to resume that conversation. Never invent IDs.' },
+    { instructions: 'Omit sessionId to start fresh. Resume with the same agent and native sessionId from prompt or sessions. Never invent IDs. Permissions reset to plan on every call. Only request higher permissions with explicit user authorization.' },
   );
   server.registerTool('status', {
     description: 'Check the selected agent CLI, version and sign-in state. Null means unknown.',
@@ -53,19 +53,22 @@ export function createServer(adapters: ReadonlyMap<string, AgentAdapter>) {
   }, async ({ agent }, { signal }) => result(await select(agent).login(signal)));
 
   server.registerTool('sessions', {
-    description: 'List saved conversations with native IDs. Optionally restrict to one absolute workFolder.',
+    description: 'List saved conversations with native IDs. Filtering by workFolder is available for Claude only.',
     inputSchema: z.strictObject({ agent, workFolder: folder }),
     outputSchema: z.strictObject({ sessions: z.array(session) }),
     annotations: { readOnlyHint: true },
-  }, async ({ agent, workFolder }) => {
+  }, async ({ agent, workFolder }, { signal }) => {
     await checkFolder(workFolder);
-    return result({ sessions: await select(agent).sessions(workFolder) });
+    return result({ sessions: await select(agent).sessions(workFolder, signal) });
   });
 
   server.registerTool('prompt', {
-    description: 'Ask a question. Omit sessionId to start fresh. Pass a returned ID only to resume it. The optional output model is confirmed by the reply.',
+    description: 'Ask the selected agent. Omit sessionId to start fresh. Pass a returned ID only to resume it. Non-plan modes can change files or run commands. The optional output model is confirmed by the reply.',
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     inputSchema: z.strictObject({
-      agent, message: z.string().refine(value => value.trim().length > 0, 'Message cannot be blank.'),
+      agent, message: z.string().refine(value => value.trim().length > 0 && !value.includes('\0'), 'Message cannot be blank or contain NUL.'),
+      permissionMode: z.enum(permissionModes).default('plan').describe(
+        'This call only. plan: analysis. acceptEdits: approve edits. auto: provider evaluates actions. bypassPermissions: skip standard prompts, including for commands. Provider policies still apply.'),
       sessionId: key.optional().describe('Native ID from prompt or sessions. Omit for a new conversation.'),
       model: key.optional().describe('Override the conversation or provider default for this request.'),
       workFolder: folder,

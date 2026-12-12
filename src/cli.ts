@@ -13,18 +13,22 @@ export function findClaude(): string {
 }
 
 // CLI output can contain account details or a one-time URL. Never forward it to MCP.
-function runCli(file: string, args: string[], signal: AbortSignal) {
+export function runCli(file: string, args: string[], signal: AbortSignal) {
   return new Promise<{ code: number; stdout: string }>((resolve, reject) => {
+    signal.throwIfAborted();
     const child = execFile(file, args, {
-      signal, windowsHide: true, encoding: 'utf8',
-      timeout: args.includes('login') ? 300_000 : 15_000,
+      windowsHide: true, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024,
+      timeout: args.at(-1) === 'login' ? 300_000 : 15_000,
     }, (error, stdout) => {
-      if (error && typeof error.code !== 'number') {
+      signal.removeEventListener('abort', cancel);
+      if (signal.aborted || (error && typeof error.code !== 'number')) {
         reject(new Error(signal.aborted ? 'Request cancelled.' : 'Agent CLI unavailable or timed out.'));
         return;
       }
       resolve({ code: Number(error?.code ?? 0), stdout });
     });
+    const cancel = () => child.kill();
+    signal.addEventListener('abort', cancel, { once: true });
     child.stdin?.end();
   });
 }

@@ -11,7 +11,7 @@ const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'));
 export const archive = resolve(root, 'dist', pkg.name + '-' + pkg.version + '.tgz');
 export const liveFolder = resolve(root, '.tmp/live');
 
-export async function connect() {
+export async function connect(environment = {}) {
   const cwd = resolve(root, '.tmp/client');
   await mkdir(cwd, { recursive: true });
   // npm may reuse a previous local build with the same version and filename.
@@ -21,7 +21,7 @@ export async function connect() {
     command: 'npx',
     args: ['-y', '--prefer-online', '--omit=optional', 'file:' + archive.replaceAll('\\', '/')],
     cwd,
-    env: { ...process.env, npm_config_cache: resolve(root, '.tmp/npx-' + hash) },
+    env: { ...process.env, ...environment, npm_config_cache: resolve(root, '.tmp/npx-' + hash) },
   });
   try {
     await client.connect(transport, { timeout: 180_000 });

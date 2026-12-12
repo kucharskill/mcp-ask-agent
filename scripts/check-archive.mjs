@@ -7,7 +7,7 @@ const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 assert.equal(pkg.name, 'mcp-ask-agent');
 const archive = `dist/${pkg.name}-${pkg.version}.tgz`;
 const files = ['LICENSE', 'README.md', 'package.json'];
-for (const part of ['adapter', 'claude', 'cli', 'index', 'server']) {
+for (const part of ['adapter', 'antigravity', 'claude', 'cli', 'index', 'server']) {
   for (const ext of ['js', 'd.ts']) files.push(`dist/ask/${part}.${ext}`);
 }
 const entries = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split(/\r?\n/);
